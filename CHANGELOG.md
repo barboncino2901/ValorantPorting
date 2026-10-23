@@ -4,6 +4,17 @@ What changed in each version. The app shows the new version's section when an up
 updating; the release workflow puts the same text on the GitHub release. Add a `## <version>` section before
 running the release workflow with that version.
 
+## 1.16.1
+
+**After this update: close Blender and open it again** (the Blender add-on updates itself).
+
+### Improvements
+- **Additive animations are marked** in the list (an "Additive" badge). They only add movement on top of another
+  animation: apply a normal animation first, then send them with "Add on top". Sending one on its own now asks first,
+  and Blender warns when one is put on a model with no animation.
+- **After a Valorant update**, if game files can't be read (agents exporting empty), the app checks for new mappings
+  right away and uses them without a restart, or tells you they aren't out yet.
+
 ## 1.16.0
 
 **After this update: close Blender and open it again** (the Blender add-on updates itself).
