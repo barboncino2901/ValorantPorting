@@ -903,8 +903,11 @@ def attach_to_bone(child, holder, bone_name, socket_rotation, place):
 
 
 def show_message(message, title="Valorant Porting", icon='INFO'):
+    import textwrap
+
     def draw(self, context):
-        self.layout.label(text=message)
+        for line in textwrap.wrap(message, 72) or [""]:  # (a label is one line: long messages wrapped)
+            self.layout.label(text=line)
     if bpy.app.background:
         return
     window_manager = bpy.context.window_manager
@@ -949,6 +952,13 @@ def import_animation(data, armature=None):
             # the earlier animations' sound effects stop where the next one takes over: their loops always, the
             # rest when this one brings sounds of its own; voice lines play on
             stop_animation_sounds(armature, join, loops_only=not data.get("Sounds"))
+    if armature is not None and base is None and mode == "Layer" and data.get("Additive"):
+        # (an additive animation only holds a change: with nothing under it the model looks broken)
+        message = (f"{data.get('Name')} is an additive animation: it only adds movement on top of another one, and the "
+                   "model had no animation under it, so it looks broken. Apply a normal animation first (a run, an idle...), "
+                   "then send this one again with \"Add on top\".")
+        Log.warning(message)
+        show_message(message, title="Additive animation with nothing under it", icon='ERROR')
     if armature is not None and base is None:
         remove_animation_sounds(armature)  # the previous animation's sounds go with it (a layer or chain keeps them)
     if action is not None:

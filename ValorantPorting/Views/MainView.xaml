@@ -528,6 +528,11 @@
                                                                     ToolTip="The model this animation is for">
                                                                 <TextBlock Text="{Binding ModelTag}" FontSize="10.5" Foreground="#D6E2F5" />
                                                             </Border>
+                                                            <Border Background="#4A3414" CornerRadius="3" Padding="5 0" Margin="0 1 6 1" VerticalAlignment="Center"
+                                                                    Visibility="{Binding IsAdditive, Converter={StaticResource FavoriteVisibility}}"
+                                                                    ToolTip="Additive: only adds movement on top of another animation. Apply a normal animation first, then send this one with &quot;Add on top&quot;.">
+                                                                <TextBlock Text="Additive" FontSize="10.5" Foreground="#FFD08A" />
+                                                            </Border>
                                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding Details}" FontSize="11" Opacity="0.6" />
@@ -668,6 +673,13 @@
                                     </Border>
                                     <TextBlock Text="{Binding SelectedAnimation.Name}" FontSize="11" Opacity="0.6" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
+                                <Border Background="#33261A" BorderBrush="#7A5524" BorderThickness="1" CornerRadius="4" Padding="8 6" Margin="0 8 0 0"
+                                        Visibility="{Binding SelectedAnimation.IsAdditive, Converter={StaticResource FavoriteVisibility}, FallbackValue=Collapsed}">
+                                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#FFD08A">
+                                        <Run FontWeight="SemiBold" Text="Additive animation." />
+                                        <Run Text="It only adds movement on top of another animation. Apply a normal animation to the model first, then send this one with &quot;Add on top&quot; (Animation mode below)." />
+                                    </TextBlock>
+                                </Border>
                                 <DockPanel Margin="0 10 0 0" Visibility="{Binding RepeatSingleVisibility}"
                                            ToolTip="This animation loops (a run, walk or idle): it can play several times in a row.">
                                     <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding RepeatOptions}" SelectedItem="{Binding RepeatCount, Mode=TwoWay}" ItemStringFormat="×{0}" Width="70" />

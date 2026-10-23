@@ -34,7 +34,10 @@ public partial class App
         StartedAfterUpdate = Services.UpdateService.StartedAfterUpdate(e.Args);
         AllocConsole();
 
-        Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateLogger();
+        // (and watched for game files that fail to read: new mappings are looked for, see UedbMappings.CheckAfterReadError)
+        Log.Logger = new LoggerConfiguration().WriteTo.Console()
+            .WriteTo.Sink(new Services.Endpoints.ReadErrorWatch(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Mappings")))
+            .CreateLogger();
 
         AssetsFolder.Create();
         ExportsFolder.Create();

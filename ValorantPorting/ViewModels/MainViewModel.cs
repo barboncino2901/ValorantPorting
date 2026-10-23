@@ -984,12 +984,13 @@ public partial class MainViewModel : ObservableObject
             {
                 foreach (var (montage, clips) in result.Sequences) montage.MakeSequence(clips);
                 foreach (var (clip, montage) in result.Wrappers) clip.Wrapper = montage;
+                foreach (var additive in result.Additive) additive.IsAdditive = true;
                 // (a "full body" pair of two hidden halves, e.g. two blend spaces, goes too)
                 Animations = new ObservableCollection<AnimationItem>(items.Where(i => !result.Hidden.Contains(i) &&
                     !(i.Kind == EAnimationKind.FullBody && (result.Hidden.Contains(i.UpperHalf!) || result.Hidden.Contains(i.LowerHalf!)))));
                 AnimationFilterChanged?.Invoke();
                 AppLog.Information($"Animation list: {result.Hidden.Count} hidden (montages repeating listed animations, blend spaces " +
-                                   $"and other non-animations), {result.Sequences.Count} sequences.");
+                                   $"and other non-animations), {result.Sequences.Count} sequences, {result.Additive.Count} additive.");
             });
             MemoryHelper.ReleaseAfterLoading("Animation montages sorted");
         });
@@ -1005,6 +1006,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         if (animationExportRunning) return; // ignore double-click spam while an export is running
+        if (!ConfirmAdditive(item)) return;
         animationExportRunning = true;
         try
         {
@@ -1046,6 +1048,21 @@ public partial class MainViewModel : ObservableObject
     }
 
     private bool animationExportRunning;
+
+    // An additive animation sent on its own ("Replace" or "Play after") breaks the model: it only holds a change. Asks to
+    // put it on top instead (the mode switches to "Add on top"), send it anyway, or not send it. False: not sent.
+    private bool ConfirmAdditive(AnimationItem item)
+    {
+        if (!item.IsAdditive || AppSettings.Current.AnimationMode == "Layer") return true;
+        var answer = MessageBox.Show(
+            $"\"{item.Title}\" is an additive animation: it only adds movement on top of another animation, so on its own " +
+            "the model will look broken.\n\nApply a normal animation to the model first (a run, an idle...), then send this one " +
+            "with \"Add on top\".\n\nYes: send it with \"Add on top\" now.\nNo: send it on its own anyway.",
+            "Additive animation", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer == MessageBoxResult.Yes) AnimationMode = AnimationModeOptions[1];
+        return true;
+    }
 
     [RelayCommand]
     public async Task ExportUnreal()

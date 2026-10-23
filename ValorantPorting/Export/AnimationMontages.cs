@@ -16,8 +16,10 @@ namespace ValorantPorting.Export;
 public static class AnimationMontages
 {
     // Wrappers: the hidden montage that plays each animation (its sound cues are on the montage)
+    // Additive: the animations that only store a change on top of another animation (people apply them on their own
+    // and the model breaks: the list marks them and the app warns)
     public record Result(HashSet<AnimationItem> Hidden, Dictionary<AnimationItem, List<AnimationItem>> Sequences,
-        Dictionary<AnimationItem, AnimationItem> Wrappers);
+        Dictionary<AnimationItem, AnimationItem> Wrappers, HashSet<AnimationItem> Additive);
 
     // "(full body)" entries for every _UB/_LB pair in the same folder
     public static List<AnimationItem> FullBodyPairs(IReadOnlyList<AnimationItem> items)
@@ -38,7 +40,7 @@ public static class AnimationMontages
     public static Result ClassifyCached(IFileProvider provider, IReadOnlyList<AnimationItem> items, DateTime? gameUpdate)
     {
         var file = Path.Combine(App.DataFolder.FullName, "montage-sort-cache.json");
-        var stamp = gameUpdate is { } changed ? $"{Services.UpdateService.CurrentVersion}|{changed.Ticks}|{items.Count}|empty-hidden|blendspaces-hidden" : null;
+        var stamp = gameUpdate is { } changed ? $"{Services.UpdateService.CurrentVersion}|{changed.Ticks}|{items.Count}|empty-hidden|blendspaces-hidden|additive" : null;
         var byPath = new Dictionary<string, AnimationItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items.Where(i => i.Kind == EAnimationKind.Single)) byPath.TryAdd(item.ObjectPath, item);
 
@@ -48,8 +50,9 @@ public static class AnimationMontages
             var sequences = cached.Sequences.ToDictionary(s => byPath.GetValueOrDefault(s.Key)!, s => s.Value.Select(p => byPath.GetValueOrDefault(p)!).ToList());
             var wrappers = (cached.Wrappers ?? []).Select(w => (Clip: byPath.GetValueOrDefault(w.Key), Montage: byPath.GetValueOrDefault(w.Value)))
                 .Where(w => w.Clip != null && w.Montage != null).ToDictionary(w => w.Clip!, w => w.Montage!);
-            if (cached.Wrappers != null && hidden.All(h => h != null) && sequences.All(s => s.Key != null && s.Value.All(c => c != null)))
-                return new Result(hidden.ToHashSet()!, sequences, wrappers);
+            var additive = (cached.Additive ?? []).Select(p => byPath.GetValueOrDefault(p)).Where(a => a != null).ToHashSet();
+            if (cached.Wrappers != null && cached.Additive != null && hidden.All(h => h != null) && sequences.All(s => s.Key != null && s.Value.All(c => c != null)))
+                return new Result(hidden.ToHashSet()!, sequences, wrappers, additive!);
         }
 
         var result = Classify(provider, items);
@@ -60,7 +63,8 @@ public static class AnimationMontages
                 App.DataFolder.Create();
                 File.WriteAllText(file, JsonConvert.SerializeObject(new CacheFile(stamp, result.Hidden.Select(h => h.ObjectPath).ToList(),
                     result.Sequences.ToDictionary(s => s.Key.ObjectPath, s => s.Value.Select(c => c.ObjectPath).ToList()),
-                    result.Wrappers.ToDictionary(w => w.Key.ObjectPath, w => w.Value.ObjectPath))));
+                    result.Wrappers.ToDictionary(w => w.Key.ObjectPath, w => w.Value.ObjectPath),
+                    result.Additive.Select(a => a.ObjectPath).ToList())));
             }
             catch (Exception)
             {
@@ -72,7 +76,7 @@ public static class AnimationMontages
     }
 
     private record CacheFile(string Stamp, List<string> Hidden, Dictionary<string, List<string>> Sequences,
-        Dictionary<string, string>? Wrappers); // null in caches from before sounds: sorted again
+        Dictionary<string, string>? Wrappers, List<string>? Additive); // null in older caches: sorted again
 
     private static CacheFile? Read(string file)
     {
@@ -96,6 +100,7 @@ public static class AnimationMontages
         var hidden = new HashSet<AnimationItem>();
         var sequences = new Dictionary<AnimationItem, List<AnimationItem>>();
         var wrappers = new Dictionary<AnimationItem, AnimationItem>();
+        var additiveItems = new HashSet<AnimationItem>();
         foreach (var montageItem in items.Where(i => i.Kind == EAnimationKind.Single && MontageName.IsMatch(i.Name)))
         {
             try
@@ -146,6 +151,8 @@ public static class AnimationMontages
             {
                 if (provider.TryLoadPackageObject(item.ObjectPath, out UObject asset) && asset is not UAnimSequenceBase)
                     hidden.Add(item);
+                else if (asset is UAnimSequence { AdditiveAnimType: not EAdditiveAnimationType.AAT_None })
+                    additiveItems.Add(item);
             }
             catch (Exception)
             {
@@ -153,7 +160,7 @@ public static class AnimationMontages
             }
         }
 
-        return new Result(hidden, sequences, wrappers);
+        return new Result(hidden, sequences, wrappers, additiveItems);
     }
 
     private static readonly System.Text.RegularExpressions.Regex MontageName =

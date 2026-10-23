@@ -134,6 +134,9 @@ public partial class AnimationItem : ObservableObject, ILibraryItem
             .Where(w => w.Length > 0).Select(w => w.ToLowerInvariant());
 
     [ObservableProperty] private bool isFavorite;
+
+    // only a change on top of another animation (an upper body run over an idle, a 1st person aim): see AnimationMontages
+    [ObservableProperty] private bool isAdditive;
     public string LibraryId => "anim:" + ObjectPath;
     public int RecentRank => UserLibrary.RecentRank(LibraryId);
 
