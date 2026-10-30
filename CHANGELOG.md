@@ -4,6 +4,29 @@ What changed in each version. The app shows the new version's section when an up
 updating; the release workflow puts the same text on the GitHub release. Add a `## <version>` section before
 running the release workflow with that version.
 
+## 1.17.0
+
+**After this update: close Blender and open it again** (the Blender add-on updates itself).
+
+### Flexes
+New **Flexes** tab: every flex (Airhorn, Cookie, Fidget Spinner, Snake, Duck...) with its model. Send one while an
+agent is selected and it goes in their hand, like a gun. Their animations are in the Animations tab, named "Flex".
+
+### Finishers
+New **Finishers** tab: the finishers' own models, by skin line (Prime, Elderflame, Neptune, Protocol 781-A,
+Blackthorn, Champions 2026...).
+- Each model is placed like in game around where the victim falls (the world origin) and plays its own animation:
+  Prime's wolf pounces, Elderflame's dragon head bites, Neptune's chains swing. Press play.
+- Glowing see-through models (Prime's wolf, Protocol's red hologram mech) glow like in game instead of looking like glass.
+- Pick a chroma's version where a finisher has them.
+- Finishers made only of particles (Ruination, Oni, Ion, Sovereign...) aren't listed yet: they come with the effects.
+- The victims' animations are in the Animations tab: search the skin line's name.
+
+### Improvements
+- Finisher animations kept outside the usual folders are now listed (Radiant Crisis 001, Phaseguard and Magepunk
+  victims; Singularity, Ion, CYRAX and Arcane props).
+- Flex animations were titled "Knife": now "Flex".
+
 ## 1.16.2
 
 **After this update: close Blender and open it again** (the Blender add-on updates itself).
