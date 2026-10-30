@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -26,11 +26,11 @@ public static class AnimationNamer
         ["ABTP"] = "Ability prop (3rd person)", ["ABCS"] = "Ability prop (character select)"
     };
 
-    // the held items that aren't guns: the spike ("Bomb" in file names), its defuser, the knife ("Melee"; Aeris's
-    // totems are a knife too). Named this way in titles, whatever ValorantNames calls them
+    // the held items that aren't guns: the spike ("Bomb" in file names), its defuser, the knife ("Melee") and flexes
+    // ("Totems"). Named this way in titles, whatever ValorantNames calls them
     private static readonly Dictionary<string, string> HeldItems = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Bomb"] = "Spike", ["Defuser"] = "Spike defuser", ["Melee"] = "Knife", ["Totems"] = "Knife"
+        ["Bomb"] = "Spike", ["Defuser"] = "Spike defuser", ["Melee"] = "Knife", ["Totems"] = "Flex"
     };
 
     private static readonly Dictionary<string, string> Directions = new(StringComparer.Ordinal)
@@ -97,7 +97,6 @@ public static class AnimationNamer
             if (gunName is null && HeldItems.TryGetValue(token, out var heldItem))
             {
                 gunName = heldItem;
-                if (token.Equals("Totems", StringComparison.OrdinalIgnoreCase)) words.Add("Totems");
                 continue;
             }
             if (gunName is null && guns.TryGetValue(token, out var foundGun)) { gunName = foundGun; continue; }
@@ -137,7 +136,7 @@ public static class AnimationNamer
         var title = subject is null ? action : action.Length > 0 ? $"{subject}: {action}" : subject;
         if (string.IsNullOrWhiteSpace(title)) title = name;
         // the item's own animations (EQ_): a spike or defuser one isn't a knife's
-        if (view == "Knife" && gunName is "Spike" or "Spike defuser") view = "Spike";
+        if (view == "Knife" && gunName is "Spike" or "Spike defuser" or "Flex") view = gunName == "Flex" ? "Flex" : "Spike";
         if (shared && view.Length > 0) view += ", shared";
         return (title, view);
     }

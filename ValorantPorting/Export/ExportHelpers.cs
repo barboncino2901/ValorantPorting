@@ -88,6 +88,41 @@ public static class ExportHelpers
         }
     }
     
+    // A flex ("totem" in the game files): its data asset points (softly) to the held item, whose 1st person mesh is the
+    // flex itself (its 3rd person mesh is usually left empty: the game shows the same one)
+    public static void Flex(List<ExportPart> exportParts, UObject asset)
+    {
+        UBlueprintGeneratedClass? totem = null;
+        if (!asset.TryGetValue(out totem, "Totem") && asset.TryGetValue(out FSoftObjectPath softTotem, "Totem"))
+            softTotem.TryLoad(AppVM.CUE4ParseVM.Provider, out totem);
+        if (totem?.ClassDefaultObject.Load() is not { } held) return;
+        var added = new HashSet<string>();
+        foreach (var component in new[] { "Mesh1P", "Mesh3P" })
+            if (held.TryGetValue(out UObject meshComponent, component) &&
+                meshComponent.TryGetValue(out USkeletalMesh skeletalMesh, "SkeletalMesh") && added.Add(skeletalMesh.GetPathName()))
+            {
+                var index = Mesh(skeletalMesh, exportParts);
+                if (index >= 0 && meshComponent.TryGetValue(out UMaterialInstanceConstant?[] overrides, "OverrideMaterials"))
+                    OverrideMaterials(overrides, exportParts[index]);
+            }
+        if (added.Count > 0) return;
+
+        // some flexes (the cookie, the fidget spinner) only get their mesh from a script when held: the model in the
+        // flex's own Models folder then (the 1st person one: the "3p" copy is the same, lower detail, and the store's
+        // model viewer has its own copy, Skymage's cards fanned out, that would sit on top of the held one)
+        var package = totem.GetPathName();
+        var models = package[..package.LastIndexOf('/')].TrimStart('/').Replace("Game/", "ShooterGame/Content/", StringComparison.OrdinalIgnoreCase) + "/Models/";
+        var meshes = AppVM.CUE4ParseVM.Provider.Files.Keys
+            .Where(k => k.StartsWith(models, StringComparison.OrdinalIgnoreCase) && k.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) &&
+                        k.IndexOf('/', models.Length) < 0 && !k.Contains("Skeleton", StringComparison.OrdinalIgnoreCase) &&
+                        !k.Contains("Physics", StringComparison.OrdinalIgnoreCase))
+            .Select(k => AppVM.CUE4ParseVM.Provider.TryLoadPackageObject(k[..^".uasset".Length], out USkeletalMesh mesh) ? mesh : null)
+            .OfType<USkeletalMesh>().ToList();
+        var firstPerson = meshes.Where(m => !m.Name.Contains("_3p", StringComparison.OrdinalIgnoreCase) &&
+                                            !m.Name.Contains("Modelview", StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var mesh in firstPerson.Count > 0 ? firstPerson : meshes) Mesh(mesh, exportParts);
+    }
+
     public static void Character(List<ExportPart> exportParts, UObject asset, ECharacterModels models = ECharacterModels.All)
     {
         var components = new List<UObject>();

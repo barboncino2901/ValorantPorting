@@ -259,6 +259,18 @@
                                 <TextBlock Text="Gun Buddies" VerticalAlignment="Center" />
                             </StackPanel>
                         </RadioButton>
+                        <RadioButton Style="{StaticResource NavItem}" Tag="9" Checked="OnNavChecked" AutomationProperties.Name="Flexes">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="/ValorantPorting;component/Resources/Vehicle.png" Width="16" Height="16" Opacity="0.85" Margin="0 0 10 0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="Flexes" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource NavItem}" Tag="10" Checked="OnNavChecked" AutomationProperties.Name="Finishers">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="/ValorantPorting;component/Resources/Finisher.png" Width="16" Height="16" Opacity="0.85" Margin="0 0 10 0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="Finishers" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </RadioButton>
                         <RadioButton Style="{StaticResource NavItem}" Tag="3" Checked="OnNavChecked" AutomationProperties.Name="Abilities">
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="/ValorantPorting;component/Resources/Pickaxe.png" Width="16" Height="16" Opacity="0.85" Margin="0 0 10 0" RenderOptions.BitmapScalingMode="HighQuality" />
@@ -640,6 +652,43 @@
                                         </ListBox>
                                     </Grid>
                                 </TabItem>
+                                <!-- tab index == EAssetType value: Mesh (8) has no tab of its own -->
+                                <TabItem Style="{StaticResource HiddenTab}" />
+                                <TabItem Style="{StaticResource HiddenTab}">
+                                    <TabItem.Header>
+                                        <controls:TextWithIcon Label="Flexes"
+                                                               ImageSource="/ValorantPorting;component/Resources/Vehicle.png" />
+                                    </TabItem.Header>
+                                    <ListBox ItemsSource="{Binding Flexes}" SelectionChanged="OnAssetSelectionChanged" ItemContainerStyle="{StaticResource LibraryItemContainer}">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <controls:UniformGridPanel IsItemsHost="True" MinItemHeight="108" Rows="5" Columns="8"
+                                                                           VerticalAlignment="Top" HorizontalAlignment="Left" />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                    </ListBox>
+                                </TabItem>
+                                <TabItem Style="{StaticResource HiddenTab}">
+                                    <TabItem.Header>
+                                        <controls:TextWithIcon Label="Finishers"
+                                                               ImageSource="/ValorantPorting;component/Resources/Finisher.png" />
+                                    </TabItem.Header>
+                                    <ListBox x:Name="FinisherList" ItemsSource="{Binding Finishers}"
+                                             SelectedItem="{Binding SelectedFinisher, Mode=TwoWay}" ItemContainerStyle="{StaticResource LibraryItemContainer}">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="2">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="★ " Foreground="Gold" FontWeight="SemiBold"
+                                                                   Visibility="{Binding IsFavorite, Converter={StaticResource FavoriteVisibility}}" />
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Details}" FontSize="11" Opacity="0.6" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </TabItem>
                             </TabControl>
                         </GroupBox>
                         <Grid Visibility="{Binding LoadingVisibility}">
@@ -965,6 +1014,31 @@
                             </StackPanel>
                         </ScrollViewer>
                 
+                        <!-- Finishers tab -->
+                        <ScrollViewer Visibility="{Binding FinisherPanelVisibility}" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="{adonisUi:Space 1}">
+                                <Separator Style="{StaticResource NamedSeparator}" Tag="FINISHER" />
+                                <TextBlock Text="{Binding SelectedFinisher.Name, TargetNullValue='Pick a finisher on the left.', FallbackValue='Pick a finisher on the left.'}"
+                                           FontSize="18" TextWrapping="Wrap" Margin="0 4 0 2" />
+                                <TextBlock Text="{Binding SelectedFinisher.Details}" FontSize="11" Opacity="0.6" TextWrapping="Wrap" />
+                                <ComboBox ItemsSource="{Binding FinisherVersions}" SelectedItem="{Binding SelectedFinisherVersion, Mode=TwoWay}" Margin="0 10 0 0" />
+                                <Button Style="{DynamicResource {x:Static adonisUi:Styles.AccentButton}}" Command="{Binding ExportFinisherBlenderCommand}" Margin="0 12 0 0" Padding="8 7">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="/ValorantPorting;component/Resources/Blender.png" VerticalAlignment="Center" Width="16" Height="16"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="Export finisher to Blender" VerticalAlignment="Center" Margin="6 0 0 0" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+                                <Border Background="#161C24" CornerRadius="4" Padding="10 8" Margin="0 12 0 0">
+                                    <StackPanel>
+                                        <TextBlock TextWrapping="Wrap" Margin="0 0 0 6" Text="• The finisher's models, placed around where the victim falls (the world origin), each playing its own animation." />
+                                        <TextBlock TextWrapping="Wrap" Margin="0 0 0 6" Text="• The victim's and killer's animations are in the Animations tab (search the skin line's name)." />
+                                        <TextBlock TextWrapping="Wrap" Text="• Particle effects aren't included yet. Finishers made only of particles aren't listed." />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
                         <!-- Agents / skins / buddies: the picked item's options -->
                         <Grid Visibility="{Binding StyleVisibility}" Margin="{adonisUi:Space 1}">
                             <Grid.RowDefinitions>

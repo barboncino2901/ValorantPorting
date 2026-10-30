@@ -25,6 +25,7 @@ public partial class MainView
 
         AppLog.Logger = LoggerRtb;
         AppVM.MainVM.AnimationFilterChanged += () => ApplySearchFilter(AnimationList, SearchText);
+        AppVM.MainVM.FinishersLoadedChanged += () => ApplySearchFilter(FinisherList, SearchText);
         AppVM.MainVM.AbilitiesLoaded += () => ApplySearchFilter(AbilityList, SearchText);
         AppVM.MainVM.SavedScenesChanged += () => ApplySearchFilter(SceneList, SearchText);
         AppVM.MainVM.LibraryFilterChanged += RefreshListFilters;
@@ -115,6 +116,18 @@ public partial class MainView
             AppVM.MainVM.Styles.Clear();
             AppVM.MainVM.LoadMaps();
             ApplySearchFilter(MapList, SearchText);
+            DiscordService.Update(assetType);
+            AppVM.MainVM.CurrentAssetType = assetType;
+            return;
+        }
+
+        if (assetType == EAssetType.Finisher)
+        {
+            foreach (var handlerData in handlers.Values) handlerData.PauseState.Pause();
+            AppVM.MainVM.CurrentAsset = null;
+            AppVM.MainVM.Styles.Clear();
+            AppVM.MainVM.LoadFinishers();
+            ApplySearchFilter(FinisherList, SearchText);
             DiscordService.Update(assetType);
             AppVM.MainVM.CurrentAssetType = assetType;
             return;
@@ -219,6 +232,7 @@ public partial class MainView
                 AnimationItem animation => MatchesSearch(animation, animationSearch) &&
                                            (library != ELibraryFilter.All || AppVM.MainVM.MatchesAnimationContext(animation)),
                 MapItem map => !hasText || map.Match(text),
+                FinisherItem finisher => !hasText || finisher.Match(text),
                 AbilityItem ability => !hasText || ability.Match(text),
                 SavedSceneRow scene => !hasText || scene.Match(text),
                 _ => true

@@ -63,6 +63,9 @@ public class ExportData
                 case EAssetType.GunBuddy:
                     ExportHelpers.GunBuddy(data.Parts, asset);
                     break;
+                case EAssetType.Flex:
+                    ExportHelpers.Flex(data.Parts, asset);
+                    break;
             }
         });
 

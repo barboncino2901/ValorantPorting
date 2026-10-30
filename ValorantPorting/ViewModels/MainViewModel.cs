@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -44,6 +45,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<StyleSelector> styles = new();
     [ObservableProperty] private ObservableCollection<AssetSelectorItem> weapons = new();
     [ObservableProperty] private ObservableCollection<AssetSelectorItem> gunbuddies = new();
+    [ObservableProperty] private ObservableCollection<AssetSelectorItem> flexes = new();
     [ObservableProperty] private ObservableCollection<AnimationItem> animations = new();
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedAnimationText), nameof(SelectedAnimationVisibility))]
     private AnimationItem? selectedAnimation;
@@ -184,6 +186,13 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<MapItem> maps = new();
     [ObservableProperty] private MapItem? selectedMap;
     private bool mapsLoaded;
+
+    [ObservableProperty] private ObservableCollection<FinisherItem> finishers = new();
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(FinisherVersions))] private FinisherItem? selectedFinisher;
+    [ObservableProperty] private FinisherItem.Version? selectedFinisherVersion;
+    public IReadOnlyList<FinisherItem.Version> FinisherVersions => SelectedFinisher?.Versions ?? [];
+    partial void OnSelectedFinisherChanged(FinisherItem? value) => SelectedFinisherVersion = value?.Versions[0];
+    private bool finishersLoaded, finisherExportRunning;
     private bool mapExportRunning;
     private bool animationsLoaded;
 
@@ -529,15 +538,16 @@ public partial class MainViewModel : ObservableObject
     // The right column: the picked agent/skin's options, or the panel of the Animations / Abilities / Maps tab
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AnimationPanelVisibility), nameof(AbilityPanelVisibility), nameof(MapPanelVisibility),
-        nameof(ScenePanelVisibility), nameof(SoundPanelVisibility), nameof(AssetHintVisibility),
+        nameof(ScenePanelVisibility), nameof(SoundPanelVisibility), nameof(AssetHintVisibility), nameof(FinisherPanelVisibility),
         nameof(ActiveTabTitle), nameof(ActiveTabSubtitle), nameof(GunSidebarVisibility))]
     private EAssetType activeTab;
     public Visibility ScenePanelVisibility => ActiveTab == EAssetType.Scene ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AnimationPanelVisibility => ActiveTab == EAssetType.Animation ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AbilityPanelVisibility => ActiveTab == EAssetType.Ability ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MapPanelVisibility => ActiveTab == EAssetType.Map ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FinisherPanelVisibility => ActiveTab == EAssetType.Finisher ? Visibility.Visible : Visibility.Collapsed;
     public Visibility AssetHintVisibility =>
-        currentAsset is null && ActiveTab is EAssetType.Character or EAssetType.Weapon or EAssetType.GunBuddy ? Visibility.Visible : Visibility.Collapsed;
+        currentAsset is null && ActiveTab is EAssetType.Character or EAssetType.Weapon or EAssetType.GunBuddy or EAssetType.Flex ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SelectedAnimationVisibility => SelectedAnimation is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility SelectedAbilityVisibility => SelectedAbility is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -832,6 +842,8 @@ public partial class MainViewModel : ObservableObject
                     : string.Join('/', segments.Take(Math.Min(4, segments.Length)));
                 return $"weapon|{gunFolder}/|{name}";
             }
+            case EAssetType.Flex: // its own EQ_ animations, in Equippables/Totems/<flex>/
+                return $"item|{folder}/|{name}";
             default:
                 return null;
         }
@@ -889,6 +901,102 @@ public partial class MainViewModel : ObservableObject
         AppLog.Information($"Map list loaded: {items.Count} maps.");
     }
 
+    // Lists the finishers that have models (the ones made only of particles, like Ruination's, come with effects later)
+    public void LoadFinishers()
+    {
+        if (finishersLoaded || AppVM.CUE4ParseVM is null) return;
+        finishersLoaded = true;
+        var provider = AppVM.CUE4ParseVM.Provider;
+        Task.Run(() =>
+        {
+            ValorantNames.WaitUntilLoaded(TimeSpan.FromSeconds(10));
+            var items = new List<FinisherItem>();
+            foreach (var finisher in FinisherExport.List(provider))
+            {
+                try
+                {
+                    if (FinisherExport.Models(provider, finisher.FxcPath).Count is var count and > 0) items.Add(new FinisherItem(finisher, count));
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warning($"Finisher {finisher.Name} couldn't be read ({ex.Message}).");
+                }
+            }
+
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                Finishers = new ObservableCollection<FinisherItem>(items);
+                FinishersLoadedChanged?.Invoke();
+            });
+            AppLog.Information($"Finishers list loaded: {items.Count} with models.");
+            MemoryHelper.ReleaseAfterLoading("Finishers list loaded");
+        });
+    }
+
+    public event Action? FinishersLoadedChanged;
+
+    // The finisher's models in Blender, placed like in game around where the victim fell, each playing its animation
+    [RelayCommand]
+    public async Task ExportFinisherBlender()
+    {
+        if (SelectedFinisher is not { } finisher || (SelectedFinisherVersion ?? finisher.Versions[0]) is not { } version)
+        {
+            AppLog.Warning("Select a finisher first.");
+            return;
+        }
+
+        if (finisherExportRunning) return;
+        finisherExportRunning = true;
+        try
+        {
+            var timer = Stopwatch.StartNew();
+            var name = version == finisher.Versions[0] ? finisher.Name : $"{finisher.Name} ({version.Label})";
+            var data = new ExportData { Name = $"{name} finisher", Type = "Finisher" };
+            Dictionary<int, string> animations;
+            await ExportHelpers.ExportLock.WaitAsync(); // one export at a time (they share ExportHelpers.Tasks)
+            try
+            {
+                animations = await Task.Run(() => FinisherExport.Parts(AppVM.CUE4ParseVM.Provider, version.FxcPath, data.Parts));
+                await Task.WhenAll(ExportHelpers.Tasks.ToArray());
+                ExportHelpers.Tasks.Clear();
+            }
+            finally
+            {
+                ExportHelpers.ExportLock.Release();
+            }
+
+            foreach (var (index, objectPath) in animations)
+            {
+                var package = objectPath[..objectPath.LastIndexOf('.')].Replace("/Game/", "ShooterGame/Content/"); // as the Animations tab names files
+                if (await AnimationExport.ExportPsa(new AnimationItem(package, objectPath[(objectPath.LastIndexOf('.') + 1)..])) is { } psa)
+                    data.Parts[index].AnimationPath = psa.Replace("\\", "/");
+            }
+
+            if (data.Parts.Count == 0)
+            {
+                AppLog.Warning($"{name}: no models found in the game files for this finisher.");
+                return;
+            }
+
+            BlenderService.Send(data, new BlenderExportSettings
+            {
+                ReorientBones = false, // like ability props: finisher models animate with their own bone orientation
+                AnimationFilterKey = $"finisher|Equippables/Finishers/{finisher.Folder}/|{finisher.Name} finisher"
+            });
+            UserLibrary.AddRecent(finisher.LibraryId);
+            AppLog.Information($"Sent {data.Name} ({data.Parts.Count} models, {animations.Count} animated) to BLENDER in {Math.Round(timer.Elapsed.TotalSeconds, 3)}s.");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Could not send the {finisher.Name} finisher: {ex.Message}");
+        }
+        finally
+        {
+            finisherExportRunning = false;
+            _ = Task.Run(() => MemoryHelper.ReleaseAfterLoading("After finisher export"));
+        }
+    }
+
     [RelayCommand]
     public async Task ExportMapBlender()
     {
@@ -917,6 +1025,9 @@ public partial class MainViewModel : ObservableObject
     }
 
     // Lists every animation sequence in the game from the asset registry (once).
+    public static readonly Regex FinisherAnimation = new(@"/Equippables/Finishers/(.*/)?(?:(?:TP|FP|CS)_[^/]*|[^/]*_Anim(?:_+v\d+)?)\.uasset$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public void LoadAnimations()
     {
         if (animationsLoaded || AppVM.CUE4ParseVM is null) return;
@@ -946,10 +1057,12 @@ public partial class MainViewModel : ObservableObject
         if (items.Count == 0)
         {
             // Valorant's shipped asset registry leaves animations out, so fall back to the file list:
-            // every package inside a folder whose path mentions "anim".
+            // every package inside a folder whose path mentions "anim", and finishers' animations kept elsewhere (the
+            // Comicbook / Commando / MagePunk victims beside their effects, Edge's chromas). Whatever
+            // isn't an animation after all (a material named "_anim") is hidden once the list is sorted.
             items = AppVM.CUE4ParseVM.Provider.Files.Keys
                 .Where(p => p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) &&
-                            p.Contains("/anim", StringComparison.OrdinalIgnoreCase))
+                            (p.Contains("/anim", StringComparison.OrdinalIgnoreCase) || FinisherAnimation.IsMatch(p)))
                 .Select(p =>
                 {
                     var package = p[..^".uasset".Length];

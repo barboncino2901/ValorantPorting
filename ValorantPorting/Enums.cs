@@ -26,7 +26,9 @@ public enum EAssetType
     [Description("Maps")] Map,
     [Description("Animation Presets")] Scene, // saved scenes (animation presets)
     [Description("Sounds")] Sound, // the game's sound effects and voice lines
-    [Description("Mesh")] Mesh
+    [Description("Mesh")] Mesh, // (no tab: its tab slot is an empty placeholder)
+    [Description("Flexes")] Flex, // after the older ones, so saved presets keep their types
+    [Description("Finishers")] Finisher
 }
 
 public enum ETreeItemType

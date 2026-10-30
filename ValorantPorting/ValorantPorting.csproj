@@ -47,6 +47,7 @@
              workflow downloads a pinned build, the app unpacks it into .data the first time a sound is used -->
         <EmbeddedResource Include="Natives\vgmstream-win64.zip" LogicalName="vgmstream.zip" Condition="Exists('Natives\vgmstream-win64.zip')" />
         <Resource Include="Resources\Backpack.png"/>
+        <Resource Include="Resources\Finisher.png"/>
         <Resource Include="Resources\Dance.png"/>
         <Resource Include="Resources\Glider.png"/>
         <Resource Include="Resources\Mesh.png"/>

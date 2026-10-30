@@ -251,10 +251,10 @@ def import_material(target_slot: bpy.types.MaterialSlot, material_data, mat_type
         # create imported inner goup
         imported_shader_node = new_shader_internals.nodes.new(type="ShaderNodeGroup")
         imported_shader_node.name = "1P_Weapon_Mat_Base_V5"
-        # ability props mix both kinds: the character shader for character-style textures (Albedo + MRAE)
+        # ability props, flexes and finishers mix both kinds: the character shader for character-style textures (Albedo + MRAE)
         # (this module has its own any(), so no generator here)
         uses_mrae = "MRAE" in [t.get("Name") for t in material_data.get("Textures") or []]
-        if mat_type == "Character" or (mat_type == "Ability" and uses_mrae):
+        if mat_type == "Character" or (mat_type in ("Ability", "Flex", "Finisher") and uses_mrae):
             imported_shader_node.name = "3P_Character_Mat_V5"
         imported_shader_node.node_tree = bpy.data.node_groups.get(imported_shader_node.name)
 
@@ -272,6 +272,8 @@ def import_material(target_slot: bpy.types.MaterialSlot, material_data, mat_type
 
     def texture_parameter(data):
         name = data.get("Name")
+        if name == "Base" and mat_type == "Finisher":
+            name = "Albedo"  # finishers' surfaces call their colour map "Base" (Blackthorn's rose, the Champions trophy)
         value = data.get("Value")
         tex_image_node = nodes.new(type="ShaderNodeTexImage")
         if (image := import_texture(value)) is None: return
@@ -351,6 +353,22 @@ EFFECT_SHELL = re.compile(r"vfx|liquid|appear|dissolve|reveal|hologram|distort|r
 INVISIBLE = re.compile(r"\bCharacter_Invis", re.IGNORECASE)
 
 
+# A finisher's glowing see-through model (Prime's wolf, Elderflame's head, Protocol's mech): its picture is in an emissive
+# texture, how see-through it is in an alpha/opacity one. Not glass, camouflage, or see-through surfaces with a normal
+# albedo (Mystbloom's petals, SplashX's balloons): those keep their own look.
+ENERGY_COLOR = re.compile(r"^(emissive ?texture|emissive|comp texture|albedo texture|maintex|texmain|texture|tex)$", re.IGNORECASE)
+ENERGY_ALPHA = re.compile(r"^(alpha ?texture|alpha|opacity ?texture|opacity)$", re.IGNORECASE)
+
+
+def finisher_energy(material_data, names):
+    if re.search(r"glass|camo|cloak", names, re.IGNORECASE):
+        return False
+    textures = [t.get("Name") or "" for t in material_data.get("Textures") or []]
+    if not textures:
+        return True  # only a colour: a glow (Elderflame's sky, Arcane's rocket flame)
+    return [t for t in textures if ENERGY_COLOR.match(t)] != []  # (this module has its own any())
+
+
 def effect_kind(material_data, mat_type=None):
     blend = (material_data.get("BlendMode") or "").lower()
     names = f'{material_data.get("BaseMaterial") or ""} {material_data.get("ParentName") or ""} {material_data.get("MaterialName") or ""}'
@@ -359,6 +377,11 @@ def effect_kind(material_data, mat_type=None):
     if INVISIBLE.search(names):
         # sections the game never draws (Hush's second hairstyle): drawn black and glossy they poke through the real hair
         return "hidden"
+    if mat_type == "Finisher" and (blend == "additive" or blend.startswith("translucent")) and finisher_energy(material_data, names):
+        return "energy"
+    if mat_type == "Finisher" and blend.startswith("translucent") and re.search(r"dissolve|appear|reveal", names, re.IGNORECASE) and             [t for t in material_data.get("Textures") or [] if t.get("Name") in ("Albedo", "Base", "AEM", "MRS")]:
+        # a finisher's model that dissolves in and out (Blackthorn's rose tower): a real surface, not an effect shell
+        return None
     if blend == "additive":
         return "glow"
     if mat_type == "Ability" and not material_data.get("Textures"):
@@ -403,6 +426,10 @@ def build_effect_material(target_slot, material_data, kind):
         build_orb_material(material, nodes, links, output, textures, vectors, scalars)
         material["vp_built"] = True
         return
+    if kind == "energy":
+        build_energy_material(nodes, links, output, material_data, textures, vectors, scalars)
+        material["vp_built"] = True
+        return
     texture_path = next((textures[n] for n in textures if re.search(r"albedo|diffuse|emissive|color|base", n, re.I)),
                         next(iter(textures.values()), None))
     color_value = next((vectors[n] for n in vectors if re.search(r"emissive|color|tint", n, re.I)), None)
@@ -437,6 +464,23 @@ def build_effect_material(target_slot, material_data, kind):
         emission.location = (0, 0)
         strength = scalars.get("Emissive Intensity") or scalars.get("Emissive_Intensity") or 2.0
         emission.inputs["Strength"].default_value = max(1.0, min(float(strength), 10.0))
+        names = f'{material_data.get("BaseMaterial") or ""} {material_data.get("MaterialName") or ""}'
+        if re.search(r"rim|fresnel", names, re.I):
+            # a rim glow (the Bolt flex's shell): only the edges light up, facing away from the view; lit all over
+            # it was a solid white blob hiding the model
+            facing = nodes.new("ShaderNodeLayerWeight")
+            facing.location = (-500, 250)
+            edge = nodes.new("ShaderNodeMath")
+            edge.operation = 'POWER'
+            edge.inputs[1].default_value = 3.0
+            edge.location = (-300, 250)
+            links.new(facing.outputs["Facing"], edge.inputs[0])
+            scaled = nodes.new("ShaderNodeMath")
+            scaled.operation = 'MULTIPLY'
+            scaled.inputs[1].default_value = emission.inputs["Strength"].default_value
+            scaled.location = (-150, 250)
+            links.new(edge.outputs[0], scaled.inputs[0])
+            links.new(scaled.outputs[0], emission.inputs["Strength"])
         if color is not None:
             links.new(color, emission.inputs["Color"])
         add = nodes.new("ShaderNodeAddShader")
@@ -465,6 +509,133 @@ def build_effect_material(target_slot, material_data, kind):
             links.new(color, bsdf.inputs["Base Color"])
         links.new(bsdf.outputs[0], output.inputs["Surface"])
     material["vp_built"] = True
+
+
+def build_energy_material(nodes, links, output, material_data, textures, vectors, scalars):
+    """A finisher's glowing model, from the parts its game shaders have in common: the emissive picture times its tint,
+    see-through where its alpha texture (or, without one, its darkness) says; on top, the glowing edges (Fresnel
+    Color: Protocol's red rim) and a second glow layer (Emissive2: Prime's cyan, Elderflame's yellow)."""
+    # the picture itself first (Protocol's mech also has a "Comp Texture" mask that matches)
+    order = ["emissivetexture", "emissive", "albedotexture", "maintex", "texmain", "texture", "tex", "comptexture"]
+    color_name = min((n for n in textures if ENERGY_COLOR.match(n)), default=None,
+                     key=lambda n: order.index(n.replace(" ", "").lower()) if n.replace(" ", "").lower() in order else len(order))
+    alpha_name = next((n for n in textures if ENERGY_ALPHA.match(n)), None)
+
+    def vector(*patterns):
+        for pattern in patterns:
+            for name, value in vectors.items():
+                if re.fullmatch(pattern, name, re.I):
+                    return value
+        return None
+
+    def scalar(name, default):
+        return float(next((v for n, v in scalars.items() if n.lower() == name.lower()), default))
+
+    def rgb(value, location):
+        node = nodes.new("ShaderNodeRGB")
+        node.location = location
+        node.outputs[0].default_value = (value["R"], value["G"], value["B"], 1)
+        return node.outputs[0]
+
+    def multiply(a, b, location):
+        node = nodes.new("ShaderNodeMix")
+        node.data_type = 'RGBA'
+        node.blend_type = 'MULTIPLY'
+        node.inputs[0].default_value = 1
+        node.location = location
+        links.new(a, node.inputs[6])
+        links.new(b, node.inputs[7])
+        return node.outputs[2]
+
+    def emission_of(color, strength, location):
+        node = nodes.new("ShaderNodeEmission")
+        node.location = location
+        if isinstance(strength, float):
+            node.inputs["Strength"].default_value = strength
+        else:
+            links.new(strength, node.inputs["Strength"])
+        links.new(color, node.inputs["Color"])
+        return node.outputs[0]
+
+    def add(a, b, location):
+        node = nodes.new("ShaderNodeAddShader")
+        node.location = location
+        links.new(a, node.inputs[0])
+        links.new(b, node.inputs[1])
+        return node.outputs[0]
+
+    color = None
+    if color_name and (image := import_texture(textures[color_name])):
+        texture = nodes.new("ShaderNodeTexImage")
+        texture.image = image
+        texture.location = (-900, 200)
+        color = texture.outputs[0]
+    if tint_value := vector(r"emissive ?colou?r", r"colou?r", r"tint", r"base ?colou?r"):
+        tint = rgb(tint_value, (-900, -50))
+        color = tint if color is None else multiply(color, tint, (-650, 150))
+
+    # how much it shows: its alpha texture, else how bright the glow is (black = nothing, like the game's additive look);
+    # a little see-through even where fully shown, as the game draws it over the scene
+    alpha = None
+    if alpha_name and (image := import_texture(textures[alpha_name])):
+        image.colorspace_settings.name = 'Non-Color'
+        mask = nodes.new("ShaderNodeTexImage")
+        mask.image = image
+        mask.location = (-900, -300)
+        alpha = mask.outputs[0]
+    elif color is not None and color_name:
+        brightness = nodes.new("ShaderNodeRGBToBW")
+        brightness.location = (-400, -300)
+        links.new(color, brightness.inputs[0])
+        alpha = brightness.outputs[0]
+    opacity = nodes.new("ShaderNodeMath")
+    opacity.operation = 'MULTIPLY'
+    opacity.inputs[1].default_value = max(0.05, min(scalar("Global Opacity", 0.85), 1.0))
+    opacity.location = (-200, -300)
+    if alpha is not None:
+        links.new(alpha, opacity.inputs[0])
+    else:
+        opacity.inputs[0].default_value = 0.7
+
+    # gently: the pictures are already coloured, a strong glow turns them white
+    strength = next((scalars[n] for n in scalars if re.search(r"emissive.*(intensity|mult|strength)|brightness", n, re.I)
+                     and "fresnel" not in n.lower()), None)
+    body = emission_of(color, max(1.0, min(float(strength or 1.5), 4.0)), (0, 100)) if color is not None else None
+    mix = nodes.new("ShaderNodeMixShader")
+    mix.location = (200, 0)
+    links.new(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+    if body is not None:
+        links.new(body, mix.inputs[2])
+    links.new(opacity.outputs[0], mix.inputs[0])
+    shader = mix.outputs[0]
+
+    # glowing edges, facing away from the view (Fresnel Color, Fresnel Power, Fresnel Mult)
+    if rim_value := vector(r"fresnel ?colou?r"):
+        facing = nodes.new("ShaderNodeLayerWeight")
+        facing.location = (-650, -550)
+        power = nodes.new("ShaderNodeMath")
+        power.operation = 'POWER'
+        power.inputs[1].default_value = max(0.3, scalar("Fresnel Power", 3.0))
+        power.location = (-450, -550)
+        links.new(facing.outputs["Facing"], power.inputs[0])
+        amount = nodes.new("ShaderNodeMath")
+        amount.operation = 'MULTIPLY'
+        amount.inputs[1].default_value = max(0.2, min(scalar("Fresnel Mult", 1.0), 4.0)) * 2
+        amount.location = (-250, -550)
+        links.new(power.outputs[0], amount.inputs[0])
+        shader = add(shader, emission_of(rgb(rim_value, (-450, -750)), amount.outputs[0], (0, -550)), (420, -100))
+
+    # a second glow layer: its own texture in its own colour (Emissive2 Add x Emissive2 Color)
+    layer_color = vector(r"emissive ?2 ?colou?r")
+    layer_name = next((n for n in textures if re.fullmatch(r"emissive ?2( add)?", n, re.I)), None)
+    if layer_color and layer_name and (image := import_texture(textures[layer_name])):
+        layer = nodes.new("ShaderNodeTexImage")
+        layer.image = image
+        layer.location = (-900, -900)
+        shader = add(shader, emission_of(multiply(layer.outputs[0], rgb(layer_color, (-900, -1150)), (-650, -900)), 1.0, (0, -900)),
+                     (600, -200))
+
+    links.new(shader, output.inputs["Surface"])
 
 
 def build_orb_material(material, nodes, links, output, textures, vectors, scalars):
@@ -2118,6 +2289,10 @@ def import_response(response, holder=None, use_selection=True):
 
             if placement := part.get("Placement"):
                 place_part(imported_part, placement)
+            if has_armature and (animation := part.get("AnimationPath")):
+                # a finisher's model playing the animation the game plays on it (Prime's wolf pouncing)
+                import_animation({"Name": os.path.splitext(os.path.basename(animation))[0], "Type": "Animation",
+                                  "AnimationPath": animation, "Mode": "Replace"}, armature=imported_part)
 
             imported_parts.append({
                 "MeshName": part.get("MeshName"),
@@ -2233,7 +2408,7 @@ def import_response(response, holder=None, use_selection=True):
         except Exception as e:
             Log.error(f"Could not add the agent's effects: {e} ({traceback.format_exc(limit=-1).strip().splitlines()[-2].strip()})")
     if main is not None and holder is not None:
-        if import_type == "Weapon":
+        if import_type in ("Weapon", "Flex"):  # a flex is held like a gun
             attach_to_bone(main, holder, WEAPON_SOCKET_BONE, WEAPON_SOCKET_ROTATION, "hand")
         elif import_type == "GunBuddy":
             attach_to_bone(main, holder, BUDDY_SOCKET_BONE, Matrix(), "gun")

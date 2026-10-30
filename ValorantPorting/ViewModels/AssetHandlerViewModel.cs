@@ -41,6 +41,14 @@ public class AssetHandlerViewModel
         IconGetter = GetDisplayIcon
     };
 
+    private readonly AssetHandlerData _flexHandler = new()
+    {
+        AssetType = EAssetType.Flex,
+        TargetCollection = AppVM.MainVM.Flexes,
+        ClassNames = new List<string> { "TotemDataAsset" }, // flexes are "totems" in the game files
+        IconGetter = GetDisplayIcon
+    };
+
     // Newer items (e.g. Outlaw, Bandit, Warden) store DisplayIcon as a soft reference instead of a hard one.
     private static UTexture2D? GetDisplayIcon(UObject uiAsset)
     {
@@ -62,6 +70,7 @@ public class AssetHandlerViewModel
             { EAssetType.Character, _characterHandler },
             { EAssetType.Weapon, _weaponHandler },
             { EAssetType.GunBuddy, _buddyHandler },
+            { EAssetType.Flex, _flexHandler },
         };
     }
 
