@@ -4,6 +4,21 @@ What changed in each version. The app shows the new version's section when an up
 updating; the release workflow puts the same text on the GitHub release. Add a `## <version>` section before
 running the release workflow with that version.
 
+## 1.16.2
+
+**After this update: close Blender and open it again** (the Blender add-on updates itself).
+
+### Fixes
+- **Hush's hair** no longer has black, shiny strands sticking through it (a second hairstyle the game keeps invisible).
+- **Character select model** imports again for the newer agents (Hush, Veto, Clove, Vyse, Waylay, Tejo and others): the
+  collection came in empty.
+
+### Improvements
+- **When Valorant's files can't be read** (no agents in the Agents tab, empty exports) the app says why and what to do:
+  check the game folder, update Valorant in the Riot Client, or repair Valorant if its last update didn't install
+  properly. It also spots missing or empty game files by itself.
+- **Blender 5.1**: imports are much slower there and some fail. Blender now says so once and recommends Blender 5.2.
+
 ## 1.16.1
 
 **After this update: close Blender and open it again** (the Blender add-on updates itself).
