@@ -57,7 +57,7 @@ This is a community-updated fork of [Ka1serM/ValorantPorting](https://github.com
 
 ### Requirements
 * Windows 10/11 x64
-* [Blender 5.x](https://www.blender.org/download/) (tested with 5.2)
+* [Blender 5.2](https://www.blender.org/download/) recommended (Blender 5.1 is slow and some imports fail on it)
 * [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (the **Windows Desktop x64** installer)
 * [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 * A local Valorant installation

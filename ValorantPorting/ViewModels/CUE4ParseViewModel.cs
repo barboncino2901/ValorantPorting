@@ -33,6 +33,7 @@ public class CUE4ParseViewModel : ObservableObject
         {
             AppLog.Warning(
                 "Installation Not Found, Valorant installation path does not exist or has not been set. Please go to settings to verify you've set the right path and restart. The program will not work properly on Local Installation mode if you do not set it.");
+            Services.GameInstallCheck.Explain("The Valorant game folder wasn't found");
             return;
         }
 
@@ -88,6 +89,10 @@ public class CUE4ParseViewModel : ObservableObject
         else
             AppLog.Warning("Detex could not be loaded; some textures may fail to decode.");
 
+        if (AppSettings.Current.InstallType == EInstallType.Local
+            && Services.GameInstallCheck.FindProblems(AppSettings.Current.ArchivePath) is { Count: > 0 } problems)
+            Services.GameInstallCheck.Explain("Valorant's game files look incomplete", problems);
+
         await InitializeProvider();
         await InitializeKeys();
 
@@ -102,6 +107,7 @@ public class CUE4ParseViewModel : ObservableObject
         else
         {
             AppLog.Warning("AssetRegistry.bin could not be loaded, so the asset handler will not have registry data to initialize.");
+            Services.GameInstallCheck.Explain("Valorant's list of game items couldn't be read, so the tabs stay empty");
         }
     }
 

@@ -347,6 +347,8 @@ def import_material(target_slot: bpy.types.MaterialSlot, material_data, mat_type
 # Effect-only materials (Unreal translucent/additive): liquids and dissolve shells that only show during
 # animations, glowing lines, lens glass. Drawn as solid surfaces they hide or smear the gun.
 EFFECT_SHELL = re.compile(r"vfx|liquid|appear|dissolve|reveal|hologram|distort|refract|shellmesh", re.IGNORECASE)
+# Valorant's "invisible" character material (Character_Invis_MI / _Mat)
+INVISIBLE = re.compile(r"\bCharacter_Invis", re.IGNORECASE)
 
 
 def effect_kind(material_data, mat_type=None):
@@ -354,6 +356,9 @@ def effect_kind(material_data, mat_type=None):
     names = f'{material_data.get("BaseMaterial") or ""} {material_data.get("ParentName") or ""} {material_data.get("MaterialName") or ""}'
     if [t for t in material_data.get("Textures") or [] if (t.get("Name") or "").startswith("Combined Sphere")]:
         return "orb"  # Sage's orbs (TP_Thorne_Orb): their own shader
+    if INVISIBLE.search(names):
+        # sections the game never draws (Hush's second hairstyle): drawn black and glossy they poke through the real hair
+        return "hidden"
     if blend == "additive":
         return "glow"
     if mat_type == "Ability" and not material_data.get("Textures"):
@@ -2243,6 +2248,21 @@ def import_response(response, holder=None, use_selection=True):
             attach_to_bone(main, holder, bone, rotation, "hand" if bone == WEAPON_SOCKET_BONE else bone)
 
 
+def recommend_blender_version():
+    """Users on Blender 5.1 report very slow imports and errors that 5.2 doesn't have: said once per session."""
+    global blender_version_told
+    if blender_version_told or bpy.app.version[:2] != (5, 1):
+        return
+    blender_version_told = True
+    version = ".".join(str(v) for v in bpy.app.version)
+    Log.warning(f"Blender {version}: imports are slow and can fail on Blender 5.1. Blender 5.2 is recommended.")
+    show_message(f"You're on Blender {version}. Imports from Valorant Porting are much slower on Blender 5.1 and some "
+                 "fail. Please use Blender 5.2 (blender.org/download). The import continues now.", icon='ERROR')
+
+
+blender_version_told = False
+
+
 def register():
     import_event = threading.Event()
 
@@ -2254,6 +2274,7 @@ def register():
         if not server.messages.empty():  # one message per tick, in the order they came
             try:
                 missing_textures.clear()
+                recommend_blender_version()
                 import_response(server.messages.get_nowait())
                 if missing_textures:
                     names = sorted(missing_textures)

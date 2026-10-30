@@ -93,6 +93,7 @@ public class AssetHandlerData
         if (cue4ParseVm is null || cue4ParseVm.AssetDataBuffers is null || cue4ParseVm.AssetDataBuffers.Count == 0)
         {
             AppLog.Warning("Asset handler could not initialize because no asset data buffers were available.");
+            Services.GameInstallCheck.Explain("No agents or skins were found in the game files");
             return;
         }
 
@@ -130,6 +131,7 @@ public class AssetHandlerData
         if (items.Count == 0)
         {
             AppLog.Warning($"No items found for {string.Join(", ", ClassNames)}. Available PrimaryAssetType values: {string.Join(", ", seenTypes)}");
+            Services.GameInstallCheck.Explain($"No {(AssetType == EAssetType.Character ? "agents" : "items")} were found in the game files");
         }
 
         AppLog.Information($"{AssetType} handler found {items.Count} matching items.");

@@ -109,24 +109,46 @@ public static class ExportHelpers
             components.Add(meshCosmetic3P);
         }
         //CS Mesh
+        var characterSelectMeshes = new List<USkeletalMesh>();
         if (models.HasFlag(ECharacterModels.CharacterSelect) && MainAsset.TryGetValue(out UObject characterSelectFxc, "CharacterSelectFXC"))
         {
-            var exports = AppVM.CUE4ParseVM.Provider.LoadPackageObjects(characterSelectFxc.GetPathName().Substring(0, characterSelectFxc.GetPathName().LastIndexOf(".")));
-            foreach (var export in exports)
-            {
-                if (export.ExportType == "SkeletalMeshComponent" && export.Name == "SkeletalMesh_GEN_VARIABLE") components.Add(export);
-            }
+            var fxcPackage = characterSelectFxc.GetPathName().Substring(0, characterSelectFxc.GetPathName().LastIndexOf("."));
+            var fxcComponents = AppVM.CUE4ParseVM.Provider.LoadPackageObjects(fxcPackage)
+                .Where(export => export.ExportType == "SkeletalMeshComponent" && export.Name == "SkeletalMesh_GEN_VARIABLE").ToList();
+            components.AddRange(fxcComponents);
+            // newer agents (Smonk, Nox, Cashew, Iris, Pine, Paprika, Terra) have no mesh in their FXC: the model is placed by
+            // the character select sequence instead. It's the agent's CS_<agent>_S0_Skelmesh.
+            if (!fxcComponents.Any(c => c.TryGetValue(out USkeletalMesh _, "SkeletalMesh"))
+                && CharacterSelectMesh(fxcPackage) is { } characterSelectMesh)
+                characterSelectMeshes.Add(characterSelectMesh);
         }
-        
-        foreach (var component in components)
+
+        foreach (var skelMesh in components.Select(c => c.GetOrDefault<USkeletalMesh>("SkeletalMesh")).Where(m => m != null).Concat(characterSelectMeshes))
         {
-            if (component.TryGetValue(out USkeletalMesh skelMesh, "SkeletalMesh"))
-            {
-                var index = Mesh(skelMesh, exportParts);
-                if (index >= 0 && skelMesh.TryGetValue(out UMaterialInstanceConstant[] materialOverrides, "MaterialOverrides"))
-                    OverrideMaterials(materialOverrides, exportParts[index]);
-            }
+            var index = Mesh(skelMesh, exportParts);
+            if (index >= 0 && skelMesh.TryGetValue(out UMaterialInstanceConstant[] materialOverrides, "MaterialOverrides"))
+                OverrideMaterials(materialOverrides, exportParts[index]);
         }
+    }
+
+    // "/Game/Characters/Paprika/FXC_CharacterSelect_Paprika" -> CS_Paprika_S0_Skelmesh, or any CS_*_S0_Skelmesh in that
+    // folder when the agent's folder name isn't in the mesh's (one without a suffix like _Mannequin or _Sym)
+    private static USkeletalMesh? CharacterSelectMesh(string fxcPackage)
+    {
+        var provider = AppVM.CUE4ParseVM.Provider;
+        var folder = fxcPackage[..(fxcPackage.LastIndexOf('/') + 1)];
+        var agent = folder.TrimEnd('/')[(folder.TrimEnd('/').LastIndexOf('/') + 1)..];
+        var models = folder + "S0/CharSelect/Models/";
+        if (provider.TryLoadPackageObject($"{models}CS_{agent}_S0_Skelmesh.CS_{agent}_S0_Skelmesh", out USkeletalMesh mesh))
+            return mesh;
+
+        var prefix = provider.FixPath(models.TrimStart('/'));
+        var candidate = provider.Files.Keys
+            .Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && k.EndsWith("_S0_Skelmesh.uasset", StringComparison.OrdinalIgnoreCase))
+            .Select(k => Path.GetFileNameWithoutExtension(k))
+            .Where(n => n.StartsWith("CS_", StringComparison.OrdinalIgnoreCase) && n.Count(ch => ch == '_') == 3)
+            .FirstOrDefault();
+        return candidate != null && provider.TryLoadPackageObject($"{models}{candidate}.{candidate}", out mesh) ? mesh : null;
     }
     
     
@@ -797,10 +819,16 @@ public static class ExportHelpers
     internal static UObject? MainAssetOverride;
     private static UObject MainAsset => MainAssetOverride ?? AppVM.MainVM.CurrentAsset.MainAsset;
 
+    // saves still being written, by object: an agent's effects can ask for the same mesh twice (Neon's arm cylinder),
+    // and two writers on one file fail with "being used by another process"
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> Saving = new();
+
     public static void Save(UObject obj)
     {
         if (!WriteFiles) return;
-        Tasks.Add(Task.Run(() =>
+        var key = obj.GetPathName();
+        if (Saving.TryGetValue(key, out var running) && !running.IsCompleted) return;
+        var task = Task.Run(() =>
         {
             try
             {
@@ -836,7 +864,13 @@ public static class ExportHelpers
             catch (IOException)
             {
             }
-        }));
+            finally
+            {
+                Saving.TryRemove(key, out _);
+            }
+        });
+        Saving[key] = task;
+        Tasks.Add(task);
     }
 
     private static string GetExportPath(UObject obj, string ext, string extra = "")

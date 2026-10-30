@@ -105,10 +105,13 @@ public static class UedbMappings
             }
             else if (reached)
             {
-                message = "Some game files couldn't be read: Valorant was probably updated and the mappings for this patch " +
-                          $"aren't out yet (the newest on uedb.dev is {LoadedVersion}).\n\nAgents or items changed by the patch " +
-                          "(often the newest agents) may not export until then. Try again later: restart the app and it " +
-                          "downloads the new mappings by itself.";
+                // the newest mappings are already in use: either they aren't out for this patch yet, or Valorant's own
+                // files are the problem (wrong folder, not updated, or an update that didn't install properly)
+                GameInstallCheck.Explain("Some game files couldn't be read",
+                    first: $"The newest mappings ({LoadedVersion}) are already in use. If Valorant was updated in the last day, " +
+                           "the mappings for it may not be out yet: restart the app later and it downloads them by itself. " +
+                           "Otherwise:");
+                return;
             }
             else
             {
